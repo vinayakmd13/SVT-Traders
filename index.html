@@ -1259,14 +1259,17 @@ footer{background:var(--ink);color:#B9C4D2;padding:32px 0;}
     if (data.website){ quoteSuccess.classList.add('show'); quoteForm.reset(); return; }
 
     // Send to Google Sheet (database) + triggers email notification from the script.
+    var sheetSend = Promise.resolve();
     if (GOOGLE_SCRIPT_URL && GOOGLE_SCRIPT_URL.indexOf('PASTE_YOUR') !== 0){
       try{
-        fetch(GOOGLE_SCRIPT_URL, {
+        // keepalive lets the request finish even if the phone switches to WhatsApp
+        sheetSend = fetch(GOOGLE_SCRIPT_URL, {
           method: 'POST',
           mode: 'no-cors',
+          keepalive: true,
           headers: {'Content-Type': 'application/x-www-form-urlencoded'},
           body: new URLSearchParams(data).toString()
-        });
+        }).catch(function(err){ console.error('Could not reach enquiry sheet:', err); });
       }catch(err){
         console.error('Could not reach enquiry sheet:', err);
       }
@@ -1281,7 +1284,10 @@ footer{background:var(--ink);color:#B9C4D2;padding:32px 0;}
       'Quantity: ' + data.quantity +
       (data.message ? ('\nMessage: ' + data.message) : '');
     var waLink = 'https://wa.me/' + SHOP_WHATSAPP_NUMBER + '?text=' + encodeURIComponent(waText);
-    window.open(waLink, '_blank');
+    // Give the sheet request a moment to finish (max 1.5s) before switching apps.
+    Promise.race([sheetSend, new Promise(function(r){ setTimeout(r, 1500); })]).then(function(){
+      window.open(waLink, '_blank');
+    });
 
     quoteSuccess.classList.add('show');
     quoteSuccess.scrollIntoView({behavior:'smooth', block:'nearest'});
